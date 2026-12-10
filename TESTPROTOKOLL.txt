@@ -1,0 +1,1 @@
+Bestanden: Node.js Syntaxprüfung beider HTML-Skripte und Service Worker; synthetischer Test Homographie Mittelpunkt; Initialisierung und je ein gültiger Punktetreffer für alle 40 Ballvarianten. Nicht geprüft: echte Kamera, Browserintegration, Dauerbetrieb, Mehrballlast, alle Spielregeln und Hardware. Keine Marktreife-Freigabe.
