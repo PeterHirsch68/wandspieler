@@ -1,1 +1,6 @@
-Bestanden: Node.js Syntaxprüfung beider HTML-Skripte und Service Worker; synthetischer Test Homographie Mittelpunkt; Initialisierung und je ein gültiger Punktetreffer für alle 40 Ballvarianten. Nicht geprüft: echte Kamera, Browserintegration, Dauerbetrieb, Mehrballlast, alle Spielregeln und Hardware. Keine Marktreife-Freigabe.
+koerperspiele.html: Syntax OK
+index.html: Syntax OK
+service-worker.js: Syntax OK
+rtc.js: Syntax OK
+server.py: Syntax OK
+Offen: Browser-, WebRTC-, Kamera-, Kalibrierungs- und Gruppen-Praxistests. Keine kommerzielle Abnahme.

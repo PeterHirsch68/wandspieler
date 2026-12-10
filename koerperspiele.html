@@ -1,3 +1,259 @@
-<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#101b30"><meta name="apple-mobile-web-app-capable" content="yes"><title>SAD Interactive Sports V3</title><style>*{box-sizing:border-box}body{margin:0;background:#101b30;color:white;font:16px system-ui;text-align:center;padding:env(safe-area-inset-top) 12px 20px}h1{font-size:clamp(20px,4vw,32px);margin:14px}button,select{font:inherit;padding:12px;border:0;border-radius:9px;margin:4px}button{background:#b9ef55;color:#152311;font-weight:bold}button:disabled{opacity:.45}canvas{width:100%;max-width:1100px;background:#23364b;border-radius:12px;display:block;margin:auto;touch-action:manipulation}#status{padding:10px;min-height:44px}video{position:fixed;bottom:8px;right:8px;width:96px;height:72px;opacity:1;border-radius:8px;pointer-events:none;z-index:2}video:not(.active){visibility:hidden}small{display:block;padding:12px;color:#c0ccda}label{display:inline-block}#settings{max-width:1100px;margin:auto}a{color:#b9ef55}</style></head><body><p><a href="index.html">Zur Sportwand</a></p><h1>SAD · INTERACTIVE SPORTS V3</h1><div id="settings"><select id="mode" aria-label="Spiel"><option value="target">Reaktionsspiel</option><option value="keeper">Torwartspiel</option><option value="move">Bewegungs-Challenge</option><option value="team">Teamwettbewerb</option><option value="freeze">Stopptanz</option><option value="zones">Gruppenspiel – alle Zonen</option></select><select id="duration" aria-label="Spielzeit"><option>30</option><option>60</option><option>90</option></select><select id="zones" aria-label="Gruppenzonen"><option>4</option><option>6</option><option>10</option><option>15</option><option>20</option></select><label>Empfindlichkeit <select id="sensitivity"><option value="32">Hoch</option><option value="52" selected>Normal</option><option value="80">Niedrig</option></select></label><button id="sound">Ton: an</button><button id="camera">Kamera aktivieren</button><button id="flip" disabled>Kamera wechseln</button><button id="start" disabled>Spiel starten</button><button id="demo">Touch-Test</button><button id="stop">Stopp</button><button id="off">Kamera aus</button></div><div id="status" role="status" aria-live="polite">Kamera aktivieren oder Touch-Test wählen.</div><canvas id="screen" width="960" height="540" aria-label="Spielfeld"></canvas><video id="video" autoplay muted playsinline webkit-playsinline></video><div id="results" aria-live="polite" style="font-size:22px;font-weight:bold;margin:12px"></div><small>Kamera fest aufstellen. Kinder mit Abstand in die sichtbaren Zonen stellen. Keine Aufnahme, kein Upload. Zonen erfassen Bewegung, nicht einzelne Personen. Kamerazugriff benötigt HTTPS oder localhost.</small><script>
-'use strict';const $=id=>document.getElementById(id),c=$('screen'),ctx=c.getContext('2d'),v=$('video'),mini=document.createElement('canvas');mini.width=96;mini.height=54;const m=mini.getContext('2d',{willReadFrequently:true});const W=960,H=540;let audio=null,sound=true,freeze=false,phase=0,penalty=0;function beep(freq=660){if(!sound||!audio)return;try{let o=audio.createOscillator(),g=audio.createGain();o.frequency.value=freq;g.gain.setValueAtTime(.08,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.14);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.15)}catch(e){}}function unlock(){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch(e){}}$("sound").onclick=()=>{sound=!sound;$("sound").textContent="Ton: "+(sound?"an":"aus");if(sound){unlock();beep()}};let stream=null,previous=null,run=false,ready=false,demo=false,busy=false,facing='user',end=0,score=[],lastHit=[],mode='target',n=4,cols=2,rows=2,target={x:480,y:270},next=0,lastSample=0,counts=[],near=0,globalMotion=0,lastPaint=0;const status=s=>$('status').textContent=s;function controls(){ $('start').disabled=!(ready||demo)||busy||run;$('flip').disabled=!ready||busy||run;$('camera').disabled=busy||run;$('demo').disabled=busy||run; }function clearCamera(){ready=false;previous=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;v.pause();v.srcObject=null;v.classList.remove('active');controls()}function finish(s){let was=run;run=false;if(was&&!s){beep(880);$('results').textContent=mode==='team'?(score[0]===score[1]?'Unentschieden!':score[0]>score[1]?'Team Blau gewinnt!':'Team Rot gewinnt!')+' – '+score.join(' : '):'Geschafft! '+score.reduce((a,b)=>a+b,0)+' Punkte!';}controls();status(s||('Spiel beendet. '+(mode==='team'?'Team Blau '+score[0]+' : '+score[1]+' Team Rot':'Punkte: '+score.reduce((a,b)=>a+b,0))));}function cameraError(e){const errors={NotAllowedError:'Kamerazugriff verweigert. Safari: Seitenmenü → Website-Einstellungen → Kamera erlauben. Auch iOS-Einstellungen prüfen.',NotFoundError:'Keine verfügbare Kamera gefunden.',NotReadableError:'Kamera belegt oder nicht erreichbar. Andere Kamera-Apps schließen.',OverconstrainedError:'Gewählte Kamera nicht verfügbar.',SecurityError:'Kamerazugriff durch Browser oder Einbettung blockiert.',AbortError:'Kamerastart abgebrochen.'};return errors[e.name]||('Kamerafehler: '+(e.message||e.name));}async function startCamera(){if(busy)return;if(run)finish('Spiel gestoppt.');demo=false;clearCamera();if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){status('Kamera hier nicht verfügbar ('+location.protocol+'). GitHub Pages HTTPS oder localhost im normalen Browser öffnen.');return}busy=true;controls();status('Kamera wird geöffnet. Bitte Zugriff erlauben.');try{let s;try{s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:640},height:{ideal:480}}})}catch(e){if(e.name!=='OverconstrainedError'&&e.name!=='NotFoundError')throw e;s=await navigator.mediaDevices.getUserMedia({video:true,audio:false})}stream=s;v.muted=true;v.playsInline=true;v.srcObject=s;await v.play();if(v.readyState<2)await new Promise((resolve,reject)=>{let timer=setTimeout(()=>reject(new Error('Kein Kamerabild empfangen')),8000);v.addEventListener('loadeddata',()=>{clearTimeout(timer);resolve()},{once:true})});if(!v.videoWidth)throw new Error('Kein Kamerabild empfangen');facing=s.getVideoTracks()[0].getSettings().facingMode||facing;ready=true;v.classList.add('active');previous=null;s.getVideoTracks().forEach(t=>t.addEventListener('ended',()=>{if(stream===s){finish('Kameraverbindung beendet. Bitte erneut aktivieren.');clearCamera()}}));status('Kamera aktiv – Livebild sichtbar. Spiel auswählen und starten.')}catch(e){clearCamera();status(cameraError(e))}finally{busy=false;controls()}}$('camera').onclick=startCamera;$('flip').onclick=()=>{facing=facing==='user'?'environment':'user';startCamera()};$('demo').onclick=()=>{clearCamera();demo=true;controls();status('Touch-Test aktiv – ohne Kamera. Spiel starten und Spielfeld antippen.')};$('off').onclick=()=>{if(busy)return;finish('Kamera ausgeschaltet.');demo=false;clearCamera()};$('stop').onclick=()=>finish('Spiel gestoppt.');function newTarget(t){target={x:110+Math.random()*(W-220),y:145+Math.random()*(H-230)};next=t+2400}function zoneAt(x,y){return Math.min(n-1,Math.floor(y/H*rows)*cols+Math.floor(x/W*cols))}function hit(i,t){if(t-(lastHit[i]||0)<350)return;score[i]++;beep(660+Math.min(score[i],10)*30);lastHit[i]=t;if(mode==='target'||mode==='keeper')newTarget(t)}$('start').onclick=()=>{if(!(ready||demo)||run)return;unlock();$('results').textContent='';freeze=false;phase=performance.now()+4000;penalty=0;mode=$('mode').value;n=mode==='team'?2:mode==='zones'?Number($('zones').value):1;cols=n===20?5:n===15?5:n===10?5:n===6?3:n===4?2:n;rows=Math.ceil(n/cols);score=Array(n).fill(0);lastHit=Array(n).fill(-1000);counts=Array(n).fill(0);previous=null;let t=performance.now();end=t+Number($('duration').value)*1000;newTarget(t);run=true;controls();status(demo?'Touch-Spiel läuft!':'Spiel läuft – bewegt euch!')};c.addEventListener('pointerdown',e=>{if(!run||!demo)return;let r=c.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height,t=performance.now();if(mode==='target'||mode==='keeper'){if(Math.hypot(x-target.x,y-target.y)<85)hit(0,t)}else if(mode==='freeze'){if(!freeze)hit(0,t);else penalty+=4}else hit(zoneAt(x,y),t)});function drawVideo(context,w,h){const vw=v.videoWidth,vh=v.videoHeight;if(!vw||!vh)return;let scale=Math.max(w/vw,h/vh),dw=vw*scale,dh=vh*scale;context.save();if(facing==='user'){context.translate(w,0);context.scale(-1,1)}context.drawImage(v,(w-dw)/2,(h-dh)/2,dw,dh);context.restore()}function sample(t){if(!ready||v.readyState<2||t-lastSample<90)return;lastSample=t;drawVideo(m,96,54);let a=m.getImageData(0,0,96,54).data;counts=Array(n).fill(0);near=0;globalMotion=0;if(previous){let threshold=Number($('sensitivity').value);for(let i=0;i<5184;i++){let p=i*4;if(Math.abs(a[p]-previous[p])+Math.abs(a[p+1]-previous[p+1])+Math.abs(a[p+2]-previous[p+2])>threshold){let x=(i%96)*10+5,y=Math.floor(i/96)*10+5;counts[zoneAt(x,y)]++;globalMotion++;if(Math.hypot(x-target.x,y-target.y)<75)near++}}if(run&&globalMotion<5184*.65){if(mode==='target'||mode==='keeper'){if(near>22)hit(0,t)}else if(mode==='freeze'){if(freeze){if(globalMotion>90)penalty++;}else if(globalMotion>90)hit(0,t)}else for(let i=0;i<n;i++)if(counts[i]>Math.max(14,5184/n*.025))hit(i,t)}}previous=a}function frame(t){requestAnimationFrame(frame);if(t-lastPaint<30)return;lastPaint=t;ctx.fillStyle='#23364b';ctx.fillRect(0,0,W,H);if(ready&&v.readyState>=2){drawVideo(ctx,W,H);sample(t)}if(run&&t>=end)finish();if(run&&mode==='freeze'){if(t>=phase){if(freeze&&penalty<4)hit(0,t);freeze=!freeze;penalty=0;phase=t+(freeze?2500:4000);beep(freeze?330:880)}ctx.fillStyle=freeze?'#d82e3dcc':'#258744cc';ctx.fillRect(0,100,W,100);ctx.textAlign='center';ctx.font='bold 54px system-ui';ctx.fillStyle='white';ctx.fillText(freeze?'STOPP!':'TANZEN!',W/2,170)}if(run&&(mode==='target'||mode==='keeper')){if(t>next)newTarget(t);ctx.beginPath();ctx.arc(target.x,target.y,72,0,Math.PI*2);ctx.fillStyle=mode==='keeper'?'#ff9b35cc':'#b9ef55cc';ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=5;ctx.stroke();ctx.fillStyle='#13243a';ctx.font='bold 28px system-ui';ctx.textAlign='center';ctx.fillText(mode==='keeper'?'BALL':'ZIEL',target.x,target.y+10)}if(run&&(mode==='team'||mode==='zones')){for(let i=0;i<n;i++){let x=i%cols*W/cols,y=Math.floor(i/cols)*H/rows,w=W/cols,h=H/rows;ctx.fillStyle=t-lastHit[i]<260?'#b9ef5588':i%2?'#ee414133':'#247cda33';ctx.fillRect(x,y,w,h);ctx.strokeStyle='#ffffffaa';ctx.lineWidth=2;ctx.strokeRect(x,y,w,h);ctx.fillStyle='white';ctx.font='bold 25px system-ui';ctx.textAlign='center';ctx.fillText((mode==='team'?(i?'Rot':'Blau'):'Zone '+(i+1))+': '+score[i],x+w/2,y+h*.65)}}ctx.fillStyle='#101b30dd';ctx.fillRect(0,0,W,62);ctx.font='bold 25px system-ui';ctx.fillStyle='white';ctx.textAlign='left';ctx.fillText('Punkte: '+(mode==='team'?score.join(' : '):score.reduce((a,b)=>a+b,0)),20,39);ctx.textAlign='right';ctx.fillText(run?Math.max(0,Math.ceil((end-t)/1000))+' s':ready?'Kamera aktiv':demo?'Touch-Test':'Bereit',940,39);if(!ready&&!demo){ctx.textAlign='center';ctx.font='24px system-ui';ctx.fillText('Kamera aktivieren',W/2,H/2)}}document.addEventListener('visibilitychange',()=>{previous=null;if(document.hidden&&run)finish('Spiel pausiert durch App-Wechsel. Bitte neu starten.')});window.addEventListener('pagehide',()=>{if(stream)stream.getTracks().forEach(t=>t.stop())});controls();requestAnimationFrame(frame);
-if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./service-worker.js').catch(()=>{});</script></body></html>
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#6ec7ff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>SAD Bewegungsspiele PRO 8.3 Commercial Pilot</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg1:#eff8ff;--bg2:#fff7eb;--ink:#17304a;--muted:#4f6785;--accent:#ff8a3d;--accent2:#44c2ff;--accent3:#81df6f;--card:#ffffffd9;--danger:#ff5b78;--ok:#16b46d}
+body{margin:0;font:16px/1.35 system-ui,Arial,sans-serif;color:var(--ink);background:linear-gradient(135deg,var(--bg1),var(--bg2));min-height:100vh}
+#stage{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 20% 20%,#e8f6ff 0,#c8ebff 35%,#90cbff 65%,#72b8f3 100%)}
+#screen{width:min(100vw,177.777vh);max-height:100vh;aspect-ratio:16/9;display:block;border-radius:16px;box-shadow:0 18px 40px rgba(0,0,0,.18)}
+#panel{position:fixed;left:12px;top:12px;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;background:var(--card);backdrop-filter:blur(14px);border:1px solid #cfe9fb;padding:14px;border-radius:20px;box-shadow:0 18px 40px rgba(34,91,139,.22);z-index:4}
+#panel[hidden]{display:none}
+#menu{position:fixed;right:12px;top:12px;z-index:5;border:0;background:#ffffffd8;color:var(--ink);font-weight:700;border-radius:999px;padding:10px 16px;box-shadow:0 8px 20px rgba(0,0,0,.15)}
+#menu:hover{transform:translateY(-1px)}
+button,select,input{font:inherit}
+button,select{padding:10px 12px;border-radius:12px;border:1px solid #cae5f6;background:white;color:var(--ink)}
+button{font-weight:700;background:linear-gradient(180deg,#fff,#f5fbff);cursor:pointer;box-shadow:0 3px 0 #d7edf8}
+button.primary{background:linear-gradient(180deg,#87e66f,#62cc52);color:#143018;border-color:#5dc457;box-shadow:0 3px 0 #4cad45}
+button.alt{background:linear-gradient(180deg,#7fd0ff,#58b8ff);color:#08314b;border-color:#59b7ff;box-shadow:0 3px 0 #439cdc}
+button.warn{background:linear-gradient(180deg,#ffb7c2,#ff8ea0);color:#5a1420;border-color:#ff8ea0;box-shadow:0 3px 0 #d56f81}
+button:disabled{opacity:.5;cursor:not-allowed}
+canvas.preview{width:100%;max-width:100%;display:block;border-radius:16px;background:#00131f;margin:10px 0}
+#video{position:fixed;width:2px;height:2px;opacity:.01;pointer-events:none}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media (max-width:820px){.grid2,.grid3{grid-template-columns:1fr}}
+h1{margin:0 0 6px;font-size:24px}h2{margin:12px 0 8px;font-size:17px;color:#214f7a}.small{font-size:13px;color:var(--muted)}
+.badges{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px}.badge{background:#eef8ff;color:#245885;border:1px solid #cfe8fa;padding:5px 10px;border-radius:999px;font-size:13px;font-weight:700}
+.box{background:#f7fcff;border:1px solid #d9eefb;border-radius:16px;padding:12px;margin:10px 0}.status{background:#fff;border:1px solid #dfeffc;border-radius:14px;padding:10px;min-height:48px}.mono{font-family:ui-monospace,Consolas,monospace;white-space:pre-wrap;font-size:12px}
+#results{font-weight:700;font-size:18px;margin-top:8px;color:#245885}
+#legend{display:grid;grid-template-columns:1fr 1fr;gap:8px}.legendCard{background:white;border:1px solid #ddeffc;border-radius:14px;padding:8px;font-size:13px}
+</style>
+</head>
+<body>
+<main id="stage"><canvas id="screen" width="960" height="540" aria-label="Bewegungsspiele"></canvas></main>
+<button id="menu">Menü</button>
+<section id="panel">
+  <h1>SAD · Bewegungsspiele PRO 8.3 Commercial Pilot</h1><p><a href="index.html">Ballspiele</a> · <a href="projection.html" target="_blank">Handy-Projektionsstation</a></p><details><summary>WebRTC-Verbindung</summary><div id="rtccontrols"></div></details>
+  <div class="badges"><span class="badge">46 Bewegungsspiele</span><span class="badge">Kamera für Gruppen</span><span class="badge">Hellere Grafik</span><span class="badge">Kinder von 3–12</span></div>
+  <p class="small">Die Kamera soll vor den Kindern stehen und ihre Bewegungen erkennen. Für diese Seite werden <strong>Bewegungen</strong> erfasst, nicht Balltreffer. Ballspiele bleiben in der Haupt-Sportwand erhalten.</p>
+  <div class="box">
+    <div class="row">
+      <button id="camera" class="primary">Kamera aktivieren</button>
+      <button id="flip" disabled>Kamera wechseln</button>
+      <button id="off">Kamera aus</button>
+      <button id="demo">Touch-Test</button>
+    </div>
+    <canvas id="preview" class="preview" width="480" height="270" aria-label="Kameravorschau"></canvas>
+    <div class="small">Die Vorschau hilft beim Aufstellen. Kinder in die sichtbaren Zonen stellen. Hintergrund möglichst ruhig halten.</div>
+  </div>
+
+  <div class="grid2">
+    <div class="box">
+      <h2>Spielauswahl</h2>
+      <label>Spiel<br><select id="mode"></select></label>
+      <div id="desc" class="small" style="margin-top:8px"></div>
+    </div>
+    <div class="box">
+      <h2>Einstellungen</h2>
+      <div class="grid2">
+        <label>Zeit<br><select id="duration"><option>30</option><option selected>60</option><option>90</option><option>120</option><option>180</option></select></label>
+        <label>Zonen<br><select id="zones"><option>4</option><option>6</option><option selected>10</option><option>12</option><option>15</option><option>20</option></select></label>
+        <label>Empfindlichkeit<br><select id="sensitivity"><option value="28">Hoch</option><option value="45" selected>Normal</option><option value="68">Niedrig</option></select></label>
+        <label>Schwierigkeit<br><select id="level"><option value="easy">Leicht</option><option value="medium" selected>Mittel</option><option value="hard">Schwer</option></select></label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button id="sound" class="alt">Ton: an</button>
+        <button id="start" class="primary" disabled>Spiel starten</button>
+        <button id="stop" class="warn">Stopp</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="box">
+    <h2>Spielinfo</h2>
+    <div id="legend">
+      <div class="legendCard"><strong>Reaktionsspiele</strong><br>Treffe nur markierte Zonen.</div>
+      <div class="legendCard"><strong>Teamspiele</strong><br>Blau gegen Rot oder Staffel.</div>
+      <div class="legendCard"><strong>Lernspiele</strong><br>Zahlen, Muster, Farben und Reihen.</div>
+      <div class="legendCard"><strong>Fitness & Spaß</strong><br>Springen, Stoppen, Rennen, Sammeln.</div>
+    </div>
+    <div id="status" class="status">Kamera aktivieren oder Touch-Test wählen.</div>
+    <div id="results"></div>
+    <pre id="diag" class="mono"></pre>
+  </div>
+</section>
+<video id="video" autoplay muted playsinline webkit-playsinline></video>
+<script>
+'use strict';
+const GAMES=[
+{cat:'Reaktion',id:'target',name:'01 · Zielklatschen',desc:'Bewege dich zur leuchtenden Zone und sammle Punkte.',engine:'singleZone'},
+{cat:'Reaktion',id:'keeper',name:'02 · Torwartreaktion',desc:'Reagiere schnell, wenn ein Ballsymbol erscheint.',engine:'singleZone'},
+{cat:'Reaktion',id:'leftRight',name:'03 · Links oder Rechts',desc:'Nur die richtige Seite zählt.',engine:'sideChoice'},
+{cat:'Reaktion',id:'colorHit',name:'04 · Farbwechsel',desc:'Treffe nur die Zone in der geforderten Farbe.',engine:'singleZoneColor'},
+{cat:'Reaktion',id:'chase',name:'05 · Wanderziel',desc:'Das Ziel wandert. Folge ihm mit schnellen Schritten.',engine:'singleZone'},
+{cat:'Reaktion',id:'freeze',name:'06 · Stopptanz',desc:'Bei Grün bewegen, bei Rot einfrieren.',engine:'freeze'},
+
+{cat:'Koordination',id:'jump',name:'07 · Sprungstart',desc:'Springe, wenn die mittlere Zone leuchtet.',engine:'jump'},
+{cat:'Koordination',id:'river',name:'08 · Flusssteine',desc:'Von Zone zu Zone springen, ohne daneben zu landen.',engine:'sequence'},
+{cat:'Koordination',id:'ladder',name:'09 · Reaktionsleiter',desc:'Treffe die Zonen in der gezeigten Reihenfolge.',engine:'sequence'},
+{cat:'Koordination',id:'shapes',name:'10 · Formenlauf',desc:'Kreis, Stern und Quadrat wechseln sich ab.',engine:'singleZoneColor'},
+{cat:'Koordination',id:'shadow',name:'11 · Schattenfänger',desc:'Fülle die aufgehellte Fläche mit Bewegung.',engine:'singleZone'},
+{cat:'Koordination',id:'mirror',name:'12 · Spiegelbild',desc:'Linke und rechte Seite müssen abwechselnd aktiviert werden.',engine:'alternate'},
+
+{cat:'Lernen',id:'numbers',name:'13 · Zahlenjagd',desc:'Treffe die nächste Zahl in der Reihe.',engine:'sequence'},
+{cat:'Lernen',id:'count',name:'14 · Zählrennen',desc:'Jede Zone zählt mit. Erreicht gemeinsam die Zielzahl.',engine:'allZones'},
+{cat:'Lernen',id:'memory',name:'15 · Merkfolge',desc:'Merke dir die leuchtenden Zonen und wiederhole sie.',engine:'sequence'},
+{cat:'Lernen',id:'math',name:'16 · Plus & Treffer',desc:'Die richtige Zone löst die Rechenaufgabe.',engine:'singleZoneColor'},
+{cat:'Lernen',id:'letters',name:'17 · Buchstabenlauf',desc:'Die Anfangsbuchstaben werden nacheinander aktiviert.',engine:'sequence'},
+{cat:'Lernen',id:'colors',name:'18 · Farbenfinder',desc:'Finde die gewünschte Farbe im Spielfeld.',engine:'singleZoneColor'},
+
+{cat:'Team',id:'team',name:'19 · Blau gegen Rot',desc:'Beide Teams sammeln gleichzeitig Punkte.',engine:'team'},
+{cat:'Team',id:'relay',name:'20 · Staffelduell',desc:'Links startet, dann rechts, dann wieder links.',engine:'alternateTeam'},
+{cat:'Team',id:'zonesRace',name:'21 · Zonenrennen',desc:'Mehrere Zonen gleichzeitig aktivieren.',engine:'allZones'},
+{cat:'Team',id:'collect',name:'22 · Sternesammler',desc:'Sammelt zusammen so viele Sterne wie möglich.',engine:'allZones'},
+{cat:'Team',id:'traffic',name:'23 · Ampelstaffel',desc:'Nur die freigegebene Teamfarbe darf laufen.',engine:'teamSignal'},
+{cat:'Team',id:'duel',name:'24 · Blitzduell',desc:'Der schnellere Treffer gewinnt den Punkt.',engine:'duel'},
+
+{cat:'Spaß & Fitness',id:'balloons',name:'25 · Luftballonfänger',desc:'Schwebende Ballons mit Bewegung platzen lassen.',engine:'singleZone'},
+{cat:'Spaß & Fitness',id:'monsters',name:'26 · Monsteralarm',desc:'Monstersymbole schnell vertreiben.',engine:'singleZone'}
+];
+GAMES.push(...[{"cat": "Gruppenfestival", "id": "group0", "name": "27 · Wellenlauf", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Gemeinsam Punkte sammeln.", "engine": "allZones"}, {"cat": "Gruppenfestival", "id": "group1", "name": "28 · Sternenstaffel", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Teams wechseln sich ab.", "engine": "alternateTeam"}, {"cat": "Gruppenfestival", "id": "group2", "name": "29 · Team-Tanz", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Linke und rechte Hälfte sammeln Punkte.", "engine": "team"}, {"cat": "Gruppenfestival", "id": "group3", "name": "30 · Inselwechsel", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Aktive Zone der Reihe nach bewegen.", "engine": "sequence"}, {"cat": "Gruppenfestival", "id": "group4", "name": "31 · Roboter-Stopp", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Bei Rot ruhig stehen.", "engine": "freeze"}, {"cat": "Gruppenfestival", "id": "group5", "name": "32 · Dschungel-Ampel", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Nur das angezeigte Team ist aktiv.", "engine": "teamSignal"}, {"cat": "Gruppenfestival", "id": "group6", "name": "33 · Blitzgruppen", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Linke und rechte Hälfte sammeln Punkte.", "engine": "team"}, {"cat": "Gruppenfestival", "id": "group7", "name": "34 · Raketenstart", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Gemeinsam Punkte sammeln.", "engine": "allZones"}, {"cat": "Gruppenfestival", "id": "group8", "name": "35 · Spiegelstaffel", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Teams wechseln sich ab.", "engine": "alternateTeam"}, {"cat": "Gruppenfestival", "id": "group9", "name": "36 · Schneeflockenjagd", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Gemeinsam Punkte sammeln.", "engine": "allZones"}, {"cat": "Gruppenfestival", "id": "group10", "name": "37 · Kometenrennen", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Linke und rechte Hälfte sammeln Punkte.", "engine": "team"}, {"cat": "Gruppenfestival", "id": "group11", "name": "38 · Farbenstaffel", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Nur das angezeigte Team ist aktiv.", "engine": "teamSignal"}, {"cat": "Gruppenfestival", "id": "group12", "name": "39 · Pinguinparade", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Gemeinsam Punkte sammeln.", "engine": "allZones"}, {"cat": "Gruppenfestival", "id": "group13", "name": "40 · Lava-Stopp", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Bei Rot ruhig stehen.", "engine": "freeze"}, {"cat": "Gruppenfestival", "id": "group14", "name": "41 · Team-Kraftwerk", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Linke und rechte Hälfte sammeln Punkte.", "engine": "team"}, {"cat": "Gruppenfestival", "id": "group15", "name": "42 · Wellenstaffel", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Teams wechseln sich ab.", "engine": "alternateTeam"}, {"cat": "Gruppenfestival", "id": "group16", "name": "43 · Zauberinseln", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Gemeinsam Punkte sammeln.", "engine": "allZones"}, {"cat": "Gruppenfestival", "id": "group17", "name": "44 · Disco-Duell", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Schnelleres Team gewinnt.", "engine": "duel"}, {"cat": "Gruppenfestival", "id": "group18", "name": "45 · Sonnenenergie", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Gemeinsam Punkte sammeln.", "engine": "allZones"}, {"cat": "Gruppenfestival", "id": "group19", "name": "46 · Gemeinsam ins Finale", "desc": "Alle Kinder bewegen sich in ihren eigenen Zonen. Gemeinsam Punkte sammeln.", "engine": "allZones"}]);
+const $=id=>document.getElementById(id), c=$('screen'), ctx=c.getContext('2d'), v=$('video'), pv=$('preview'), pctx=pv.getContext('2d');
+const mini=document.createElement('canvas'); mini.width=96; mini.height=54; const mctx=mini.getContext('2d',{willReadFrequently:true});
+const W=960,H=540;
+let audio=null,sound=true,stream=null,previous=null,ready=false,busy=false,demo=false,run=false,facing='user';
+let score=Array(20).fill(0),lastHit=Array(20).fill(-9999),counts=Array(20).fill(0),globalMotion=0,lastSample=0,lastPaint=0,end=0,results='',activeGame=GAMES[0],roundState={};
+function beep(freq=660,dur=.14){if(!sound||!audio) return; try{ const o=audio.createOscillator(),g=audio.createGain(); o.frequency.value=freq; g.gain.setValueAtTime(.08,audio.currentTime); g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+dur); o.connect(g); g.connect(audio.destination); o.start(); o.stop(audio.currentTime+dur);}catch(e){}}
+function unlock(){try{audio=audio||new (window.AudioContext||window.webkitAudioContext)(); audio.resume()}catch(e){}}
+function status(s){$('status').textContent=s}
+function controls(){ $('start').disabled=!(ready||demo)||busy||run; $('flip').disabled=!ready||busy||run; $('camera').disabled=busy||run; $('demo').disabled=busy||run; }
+function clearCamera(){ready=false; previous=null; if(stream) stream.getTracks().forEach(t=>t.stop()); stream=null; v.pause(); v.srcObject=null; controls()}
+function finish(msg='Spiel beendet'){ if(!run) return; run=false; results=msg; $('results').textContent=msg; status(msg); controls(); beep(880,.18)}
+function camError(e){ const errors={NotAllowedError:'Kamerazugriff verweigert. In Safari Kamera erlauben.',NotFoundError:'Keine Kamera gefunden.',NotReadableError:'Kamera wird von einer anderen App genutzt.',SecurityError:'Kamera durch Browser blockiert.',AbortError:'Kamerastart abgebrochen.'}; return errors[e.name]||('Kamerafehler: '+(e.message||e.name)); }
+async function startCamera(){ if(busy) return; if(run) finish('Spiel gestoppt.'); demo=false; clearCamera(); if(!window.isSecureContext || !navigator.mediaDevices?.getUserMedia){ status('Kamera nur mit HTTPS oder localhost verfügbar.'); return; } busy=true; controls(); status('Kamera wird geöffnet. Bitte Zugriff erlauben.'); try{ let s; try{ s=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:640},height:{ideal:480}}}); } catch(e){ s=await navigator.mediaDevices.getUserMedia({audio:false,video:true}); }
+  stream=s; v.muted=true; v.playsInline=true; v.srcObject=s; await v.play(); if(v.readyState<2) await new Promise((resolve,reject)=>{ let t=setTimeout(()=>reject(new Error('Kein Bild')),8000); v.addEventListener('loadeddata',()=>{clearTimeout(t);resolve();},{once:true}) }); if(!v.videoWidth) throw new Error('Kein Kamerabild'); ready=true; previous=null; facing=s.getVideoTracks()[0].getSettings().facingMode||facing; status('Kamera aktiv. Spiel auswählen und starten.'); }catch(e){ clearCamera(); status(camError(e)); } finally{ busy=false; controls(); }}
+$('camera').onclick=startCamera; $('flip').onclick=()=>{facing=facing==='user'?'environment':'user'; startCamera();}; $('off').onclick=()=>{ if(busy) return; demo=false; clearCamera(); status('Kamera aus.'); }; $('demo').onclick=()=>{ clearCamera(); demo=true; status('Touch-Test aktiv.'); controls(); };
+$('sound').onclick=()=>{ sound=!sound; $('sound').textContent='Ton: '+(sound?'an':'aus'); if(sound){unlock();beep(720)} };
+const modeSelect=$('mode'); let currentCat=''; GAMES.forEach(g=>{ if(g.cat!==currentCat){ const og=document.createElement('optgroup'); og.label=g.cat; modeSelect.appendChild(og); currentCat=g.cat;} const opt=document.createElement('option'); opt.value=g.id; opt.textContent=g.name; modeSelect.lastChild.appendChild(opt);});
+function selectedGame(){ return GAMES.find(g=>g.id===modeSelect.value)||GAMES[0]; }
+function updateDesc(){ activeGame=selectedGame(); $('desc').textContent=activeGame.desc; }
+modeSelect.onchange=updateDesc; updateDesc();
+function zonesConfig(){ const n=Number($('zones').value); let cols=n===20?5:n===15?5:n===12?4:n===10?5:n===6?3:n===4?2:Math.ceil(Math.sqrt(n)); let rows=Math.ceil(n/cols); return {n,cols,rows}; }
+function zoneRect(i){ const {cols,rows}=zonesConfig(); const w=W/cols,h=(H-90)/rows; const x=(i%cols)*w,y=88+Math.floor(i/cols)*h; return {x,y,w,h,cx:x+w/2,cy:y+h/2}; }
+function zoneAt(x,y){ const {n,cols,rows}=zonesConfig(); const h=(H-90)/rows; const w=W/cols; const ix=Math.min(cols-1,Math.max(0,Math.floor(x/w))); const iy=Math.min(rows-1,Math.max(0,Math.floor((y-88)/h))); const idx=iy*cols+ix; return Math.max(0,Math.min(n-1,idx)); }
+function levelThreshold(){ return {easy:13,medium:18,hard:25}[$('level').value]; }
+function resetGameState(){ const {n}=zonesConfig(); score=Array(Math.max(2,n)).fill(0); lastHit=Array(Math.max(2,n)).fill(-9999); counts=Array(Math.max(2,n)).fill(0); roundState={phase:0,nextSwitch:0,targetZone:0,targetZone2:1,sequence:[0,1,2,3],seqPos:0,goal:50,freeze:false,prompt:'',color:'#44c2ff'}; }
+function setTarget(now){ const {n}=zonesConfig(); roundState.targetZone=Math.floor(Math.random()*n); roundState.targetZone2=Math.floor(Math.random()*n); if(roundState.targetZone2===roundState.targetZone) roundState.targetZone2=(roundState.targetZone2+1)%n; roundState.nextSwitch=now + ({easy:2200,medium:1700,hard:1200}[$('level').value]); }
+function setSequence(now){ const {n}=zonesConfig(); let len=activeGame.id==='memory'?Math.min(5,Math.max(3,Math.floor(n/3))):Math.min(6,n); roundState.sequence=[]; let used=new Set(); while(roundState.sequence.length<len){ let z=Math.floor(Math.random()*n); if(!used.has(z)){ used.add(z); roundState.sequence.push(z); } } roundState.seqPos=0; roundState.nextSwitch=now+1800; }
+function begin(){ if(!(ready||demo)||run) return; unlock(); activeGame=selectedGame(); resetGameState(); let t=performance.now(); end=t+Number($('duration').value)*1000; setTarget(t); setSequence(t); run=true; results=''; $('results').textContent=''; status(demo?'Touch-Test aktiv – Spiel läuft.':'Spiel läuft – bewegt euch!'); controls(); }
+$('start').onclick=begin; $('stop').onclick=()=>finish('Spiel gestoppt.');
+function scoreHit(teamOrZone,t,points=1){ if(t-(lastHit[teamOrZone]||0)<260) return false; score[teamOrZone]+=points; lastHit[teamOrZone]=t; beep(620+points*40); return true; }
+function globalPoints(){ return score[0]+score[1]+score.slice(2).reduce((a,b)=>a+b,0); }
+function handleMovement(now){ const {n}=zonesConfig(); const threshold=levelThreshold(); let z=roundState.targetZone, z2=roundState.targetZone2; let heavyZones=counts.map((v,i)=>v>threshold?i:-1).filter(i=>i>=0);
+  switch(activeGame.engine){
+    case 'singleZone':
+      if(now>roundState.nextSwitch) setTarget(now);
+      if(counts[z]>threshold){ scoreHit(0,now, activeGame.id==='keeper'?2:1); setTarget(now); }
+      break;
+    case 'singleZoneColor':
+      if(now>roundState.nextSwitch){ setTarget(now); const colors=['#44c2ff','#ff8a3d','#81df6f','#ff5b78','#b984ff']; roundState.color=colors[Math.floor(Math.random()*colors.length)]; }
+      if(counts[z]>threshold){ scoreHit(0,now,2); setTarget(now); }
+      break;
+    case 'sideChoice':
+      if(now>roundState.nextSwitch){ roundState.prompt=Math.random()<.5?'links':'rechts'; roundState.targetZone=roundState.prompt==='links'?0:Math.max(1,Math.floor(n/2)); roundState.nextSwitch=now+1800; }
+      if(roundState.prompt==='links' && counts.slice(0,Math.ceil(n/2)).reduce((a,b)=>a+b,0)>threshold*2) scoreHit(0,now,1);
+      if(roundState.prompt==='rechts' && counts.slice(Math.floor(n/2)).reduce((a,b)=>a+b,0)>threshold*2) scoreHit(0,now,1);
+      break;
+    case 'freeze':
+      if(now>roundState.nextSwitch){ roundState.freeze=!roundState.freeze; roundState.nextSwitch=now+(roundState.freeze?2600:3800); beep(roundState.freeze?320:840); }
+      if(roundState.freeze){ if(globalMotion>100 && now-(lastHit[0]||0)>550){ score[0]=Math.max(0,score[0]-1); lastHit[0]=now; } }
+      else if(globalMotion>90){ scoreHit(0,now,1); }
+      break;
+    case 'jump':
+      if(now>roundState.nextSwitch) setTarget(now);
+      if(counts[z]>threshold+10){ scoreHit(0,now,2); setTarget(now); }
+      break;
+    case 'sequence':
+      if(now>roundState.nextSwitch && roundState.seqPos===0) setSequence(now);
+      let need=roundState.sequence[roundState.seqPos];
+      if(counts[need]>threshold){ if(scoreHit(0,now,1)){ roundState.seqPos++; if(roundState.seqPos>=roundState.sequence.length){ score[0]+=2; roundState.seqPos=0; setSequence(now); } } }
+      break;
+    case 'alternate':
+      if(counts[z]>threshold){ if(scoreHit(0,now,1)){ roundState.targetZone=(roundState.targetZone+Math.ceil(n/2))%n; roundState.nextSwitch=now+1500; } }
+      break;
+    case 'allZones':
+      heavyZones.forEach(i=>scoreHit(i,now,1));
+      
+      break;
+    case 'team':
+      let left=counts.slice(0,Math.ceil(n/2)).reduce((a,b)=>a+b,0), right=counts.slice(Math.ceil(n/2)).reduce((a,b)=>a+b,0);
+      if(left>threshold*2) scoreHit(0,now,1);
+      if(right>threshold*2) scoreHit(1,now,1);
+      break;
+    case 'alternateTeam':
+      if(now>roundState.nextSwitch){ roundState.prompt=roundState.prompt==='rot'?'blau':'rot'; roundState.nextSwitch=now+1600; }
+      let l=counts.slice(0,Math.ceil(n/2)).reduce((a,b)=>a+b,0), r=counts.slice(Math.ceil(n/2)).reduce((a,b)=>a+b,0);
+      if(roundState.prompt!=='rot' && l>threshold*2) scoreHit(0,now,1);
+      if(roundState.prompt==='rot' && r>threshold*2) scoreHit(1,now,1);
+      break;
+    case 'teamSignal':
+      if(now>roundState.nextSwitch){ roundState.prompt=Math.random()<.5?'blau':'rot'; roundState.nextSwitch=now+2100; }
+      let lb=counts.slice(0,Math.ceil(n/2)).reduce((a,b)=>a+b,0), rr=counts.slice(Math.ceil(n/2)).reduce((a,b)=>a+b,0);
+      if(roundState.prompt==='blau' && lb>threshold*2) scoreHit(0,now,2);
+      if(roundState.prompt==='rot' && rr>threshold*2) scoreHit(1,now,2);
+      break;
+    case 'duel':
+      if(now>roundState.nextSwitch) setTarget(now);
+      let leftHit=counts.slice(0,Math.ceil(n/2)).reduce((a,b)=>a+b,0)>threshold*2;
+      let rightHit=counts.slice(Math.ceil(n/2)).reduce((a,b)=>a+b,0)>threshold*2;
+      if(leftHit && !rightHit){ scoreHit(0,now,2); setTarget(now); }
+      if(rightHit && !leftHit){ scoreHit(1,now,2); setTarget(now); }
+      break;
+  }
+}
+function drawVideo(context,w,h){ const vw=v.videoWidth,vh=v.videoHeight; if(!vw||!vh) return; let scale=Math.max(w/vw,h/vh), dw=vw*scale, dh=vh*scale; context.save(); if(facing==='user'){ context.translate(w,0); context.scale(-1,1);} context.drawImage(v,(w-dw)/2,(h-dh)/2,dw,dh); context.restore(); }
+function sample(t){ if(!ready||v.readyState<2||t-lastSample<95) return; lastSample=t; drawVideo(mctx,96,54); let a=mctx.getImageData(0,0,96,54).data; const {n,cols,rows}=zonesConfig(); counts=Array(Math.max(2,n)).fill(0); globalMotion=0; if(previous){ let threshold=Number($('sensitivity').value); for(let i=0;i<5184;i++){ let p=i*4; if(Math.abs(a[p]-previous[p])+Math.abs(a[p+1]-previous[p+1])+Math.abs(a[p+2]-previous[p+2])>threshold){ let x=(i%96)*10+5,y=Math.floor(i/96)*10+5; let zone=zoneAt(x,y); counts[zone]++; globalMotion++; } } if(run&&globalMotion<5184*.78) handleMovement(t); } previous=a; $('diag').textContent=`Bewegungspunkte: ${globalMotion}\nAktive Zonen: ${counts.filter(v=>v>levelThreshold()).length}\nSpiel: ${activeGame.name}`; }
+function touchGame(e){ if(!run||!demo) return; const r=c.getBoundingClientRect(), x=(e.clientX-r.left)*W/r.width, y=(e.clientY-r.top)*H/r.height, t=performance.now(); const zone=zoneAt(x,y); counts=counts.map(()=>0); counts[zone]=999; globalMotion=180; handleMovement(t); }
+c.addEventListener('pointerdown',touchGame);
+function drawCard(x,y,w,h,fill,stroke='#ffffffaa'){ ctx.fillStyle=fill; ctx.strokeStyle=stroke; ctx.lineWidth=2; ctx.beginPath(); ctx.roundRect(x,y,w,h,18); ctx.fill(); ctx.stroke(); }
+function drawZones(now){ const {n}=zonesConfig(); for(let i=0;i<n;i++){ const z=zoneRect(i); let fill='rgba(255,255,255,.28)'; let glow='rgba(255,255,255,.6)'; let label='';
+    if(activeGame.engine==='team' || activeGame.engine==='alternateTeam' || activeGame.engine==='teamSignal' || activeGame.engine==='duel'){ fill=i<Math.ceil(n/2)?'rgba(68,194,255,.26)':'rgba(255,91,120,.26)'; label=i<Math.ceil(n/2)?'BLAU':'ROT'; }
+    if(i===roundState.targetZone){ fill='rgba(129,223,111,.45)'; glow='rgba(129,223,111,.9)'; }
+    if(activeGame.engine==='sequence' && roundState.sequence[roundState.seqPos]===i){ fill='rgba(255,138,61,.45)'; glow='rgba(255,138,61,.9)'; }
+    if(activeGame.engine==='sideChoice'){ if(roundState.prompt==='links' && i<Math.ceil(n/2)) fill='rgba(68,194,255,.35)'; if(roundState.prompt==='rechts' && i>=Math.ceil(n/2)) fill='rgba(255,91,120,.35)'; }
+    if(activeGame.engine==='singleZoneColor' && i===roundState.targetZone) fill=roundState.color+'88';
+    drawCard(z.x+6,z.y+6,z.w-12,z.h-12,fill,glow); ctx.fillStyle='#17304a'; ctx.font='700 19px system-ui'; ctx.textAlign='center'; ctx.fillText(label||String(i+1),z.cx,z.cy+6); if(counts[i]>levelThreshold()){ ctx.fillStyle='rgba(255,255,255,.85)'; ctx.beginPath(); ctx.arc(z.cx,z.y+22,10,0,Math.PI*2); ctx.fill(); }
+  }
+}
+function render(now){ ctx.clearRect(0,0,W,H); const grad=ctx.createLinearGradient(0,0,W,H); grad.addColorStop(0,'#eff8ff'); grad.addColorStop(1,'#fff0d8'); ctx.fillStyle=grad; ctx.fillRect(0,0,W,H);
+  for(let i=0;i<14;i++){ ctx.fillStyle=`rgba(${100+i*8},${200-i*6},255,.09)`; ctx.beginPath(); ctx.arc((i*147+now*.02)%W, 40+(i%5)*90, 18+(i%4)*16, 0, Math.PI*2); ctx.fill(); }
+  drawCard(16,16,W-32,60,'rgba(255,255,255,.72)','rgba(255,255,255,.9)'); ctx.fillStyle='#17304a'; ctx.font='700 26px system-ui'; ctx.textAlign='left'; ctx.fillText(activeGame.name,34,54); ctx.font='700 22px system-ui'; ctx.textAlign='right'; ctx.fillText((run?Math.max(0,Math.ceil((end-now)/1000))+' s':'Bereit'),W-30,52);
+  drawZones(now);
+  if(activeGame.engine==='freeze'){ drawCard(270,86,420,52,roundState.freeze?'rgba(255,91,120,.82)':'rgba(129,223,111,.82)'); ctx.fillStyle='white'; ctx.font='800 34px system-ui'; ctx.textAlign='center'; ctx.fillText(roundState.freeze?'STOPP!':'TANZEN!',480,121); }
+  if(activeGame.engine==='sideChoice' || activeGame.engine==='alternateTeam' || activeGame.engine==='teamSignal'){ drawCard(310,86,340,50,'rgba(255,255,255,.8)'); ctx.fillStyle='#17304a'; ctx.font='800 28px system-ui'; ctx.textAlign='center'; let prompt=roundState.prompt||'links'; if(activeGame.engine==='alternateTeam' && !roundState.prompt) prompt='blau'; if(activeGame.engine==='teamSignal' && !roundState.prompt) prompt='blau'; ctx.fillText('JETZT: '+String(prompt).toUpperCase(),480,119); }
+  if(activeGame.id==='balloons'){ for(let i=0;i<5;i++){ let z=zoneRect((roundState.targetZone+i)%zonesConfig().n); ctx.fillStyle=['#ff8a3d','#44c2ff','#81df6f','#ff5b78','#b984ff'][i%5]; ctx.beginPath(); ctx.ellipse(z.cx, z.cy-20, 24, 30, 0, 0, Math.PI*2); ctx.fill(); ctx.strokeStyle='rgba(0,0,0,.2)'; ctx.beginPath(); ctx.moveTo(z.cx,z.cy+10); ctx.lineTo(z.cx,z.cy+38); ctx.stroke(); }
+  }
+  if(activeGame.id==='monsters'){ for(let i=0;i<4;i++){ let z=zoneRect((roundState.targetZone+i)%zonesConfig().n); ctx.fillStyle=['#9b6bff','#ff8a3d','#44c2ff','#81df6f'][i%4]; ctx.beginPath(); ctx.roundRect(z.cx-26,z.cy-26,52,52,14); ctx.fill(); ctx.fillStyle='white'; ctx.beginPath(); ctx.arc(z.cx-10,z.cy-4,6,0,Math.PI*2); ctx.arc(z.cx+10,z.cy-4,6,0,Math.PI*2); ctx.fill(); ctx.strokeStyle='#17304a'; ctx.lineWidth=3; ctx.beginPath(); ctx.arc(z.cx,z.cy+9,13,0,Math.PI); ctx.stroke(); }
+  }
+  drawCard(20,H-72,320,52,'rgba(255,255,255,.82)'); drawCard(W-340,H-72,320,52,'rgba(255,255,255,.82)');
+  ctx.fillStyle='#17304a'; ctx.font='800 28px system-ui'; ctx.textAlign='left';
+  if(activeGame.engine==='team' || activeGame.engine==='alternateTeam' || activeGame.engine==='teamSignal' || activeGame.engine==='duel'){ ctx.fillText('BLAU: '+score[0],38,H-38); ctx.textAlign='right'; ctx.fillText('ROT: '+score[1],W-38,H-38); }
+  else{ ctx.fillText('PUNKTE: '+(activeGame.engine==='allZones'?globalPoints():score[0]),38,H-38); ctx.textAlign='right'; ctx.fillText('BEWEGUNG: '+globalMotion,W-38,H-38); }
+  if(!ready && !demo){ ctx.fillStyle='rgba(255,255,255,.7)'; ctx.font='700 26px system-ui'; ctx.textAlign='center'; ctx.fillText('Kamera aktivieren oder Touch-Test nutzen',W/2,H/2); }
+}
+function loop(t){ requestAnimationFrame(loop); if(t-lastPaint<32) return; lastPaint=t; if(ready&&v.readyState>=2){ drawVideo(pctx,480,270); sample(t);} else { pctx.fillStyle='#0b2033'; pctx.fillRect(0,0,480,270); pctx.fillStyle='#d8f0ff'; pctx.font='20px system-ui'; pctx.textAlign='center'; pctx.fillText('Keine Kameravorschau',240,140); }
+  if(run&&t>=end){ if(activeGame.engine==='team' || activeGame.engine==='alternateTeam' || activeGame.engine==='teamSignal' || activeGame.engine==='duel'){ const msg=score[0]===score[1]?'Unentschieden!':score[0]>score[1]?'Team Blau gewinnt!':'Team Rot gewinnt!'; finish(msg+' – '+score[0]+' : '+score[1]); } else finish('Geschafft! '+(activeGame.engine==='allZones'?globalPoints():score[0])+' Punkte'); }
+  render(t);
+}
+requestAnimationFrame(loop); document.addEventListener('visibilitychange',()=>{ previous=null; if(document.hidden&&run) finish('Spiel pausiert durch App-Wechsel.'); }); window.addEventListener('pagehide',()=>{ if(stream) stream.getTracks().forEach(t=>t.stop()); }); controls();
+if('serviceWorker' in navigator && location.protocol!=='file:') navigator.serviceWorker.register('./service-worker.js').catch(()=>{});
+</script>
+<script src="rtc.js"></script></body>
+</html>

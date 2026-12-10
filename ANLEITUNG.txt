@@ -1,12 +1,5 @@
-SAD INTERACTIVE SPORTWAND PRO 7.0 RC1
-Pilot- und Vorführversion, keine Freigabe für garantierte Treffererkennung.
-
-INSTALLATION: Dateien im ZIP entpacken, im Stammverzeichnis eines HTTPS-Webservers (z.B. GitHub Pages) veröffentlichen. Safari auf iPad öffnen, Teilen > Zum Home-Bildschirm. Alte Version schließen und bei Bedarf Website-Daten löschen.
-
-START: iPad stabil auf Stativ, Rückkamera zur freien Wand, Beamer via kompatiblem HDMI-Adapter oder AirPlay spiegeln. Keine Kameraaufnahmen werden vom Programm gespeichert oder hochgeladen. Kamerazugriff erlauben. Vier Ecken oben links, oben rechts, unten rechts, unten links markieren. Ballfarbe wählen oder aufnehmen. Alle Bälle entfernen, Störfarben einlernen. Diagnose öffnen und Bildanalysen pro Sekunde prüfen. Bei Lichtwechsel, Verschiebung oder Farbwechsel neu einrichten. Bonusfoto optional lokal auswählen, wird nicht mitgeliefert oder hochgeladen.
-
-SPIEL: 40 Ballvarianten und sechs Körperspiele, Spielzeit 30 bis 600 Sekunden. Bei freien Gruppenspielen 12/16/20 Ziele wählbar. Gezielte Lern- und Torwandspiele behalten ihre Regeln und Zielanzahl. Maximal 20 Ballspuren als Einstellwert, keine zugesicherte Kapazität. Zielüberdeckung zählt sichtbare Überlappung, Abprallmodus schätzt Wandkontakt.
-
-SICHERHEIT: Nur weiche Bälle, geeignete freie Wand, Projektor/Kabel/Stativ sichern, Aufsicht und Abstand zwischen Kindern. Gruppen gegebenenfalls in Wurfgruppen aufteilen. Keine gleichzeitigen unkontrollierten Würfe aus engem Raum.
-
-FREIGABE: Erst nach bestandenem Praxistest. Empfohlene Prüfkriterien: pro Modus 100 bekannte Würfe, Trefferquote und Fehlalarme manuell protokollieren; 10 Minuten ohne Würfe mit animierten Zielen; 1, 2, 5 und 10 gleichzeitig bewegte Bälle; 60 Minuten Dauerbetrieb. Zielwerte vor Verkauf festlegen (z.B. >=95% korrekt gezählte definierte Treffer, <=1 Fehlalarm pro 10 Minuten), nicht als bereits erreicht verstehen.
+SAD PRO 8.3 – Commercial Pilot
+Installation: Python 3, pip install -r requirements.txt, python server.py.
+Für iPad/Handy muss der Dienst unter einer vertrauenswürdigen HTTPS-Adresse über einen Reverse Proxy mit WebSocket-Unterstützung erreichbar sein. GitHub Pages allein führt server.py nicht aus. Beide Geräte öffnen dieselbe HTTPS-Startseite und wählen Trainer bzw. Projektion, geben denselben privaten Raum-Schlüssel (mind. 8 Zeichen) ein und drücken Geräte suchen. Handy an Beamer anschließen. Kein automatischer WLAN-Netzwerkscan; automatische Zuordnung innerhalb des Raums. WebRTC nutzt direkte lokale ICE-Verbindungen, kein TURN. Bei Client-Isolation kann Verbindung scheitern.
+Ballspiele: iPad hinter Kindern mit Blick auf Wand. Kamera starten, Front/Rückkamera wählbar. Automatisch kalibrieren, Wand freihalten; vier weiße Markierungen erscheinen nacheinander. Testtreffer prüfen; bei Fehler manuell kalibrieren. Körper: iPad vor Kindern, Zonen einstellen. Bewegungszonen sind keine Personenidentifikation. Kamerawechsel beendet die Runde. Nur weiche Bälle und beaufsichtigtes Spielen.
+Die virtuelle Spielfläche wird per WebRTC als JPEG-Bildfolge übertragen. Keine Kamerabilder beabsichtigt. 80 Ball- und 46 Bewegungsvarianten mit gemeinsamen Spielmechaniken. Kein Lizenzsystem. Nicht ohne praktische Abnahme als serienreif bewerben.
