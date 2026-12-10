@@ -1,0 +1,44 @@
+SAD V5 – 40 Ballspielvarianten, zusätzlich 6 Körperbewegungsspiele.
+Alle Dateien gemeinsam in GitHub Pages veröffentlichen. Safari HTTPS öffnen, Rückkamera erlauben, Bildschirm spiegeln, vier Ecken der gesamten Projektionsfläche markieren, Ballfarbe aufnehmen. Touch-Test ohne Kamera. Nur weiche Bälle und freie Wand. Ball im Ziel ist eine optische Überdeckung, kein nachgewiesener Wandkontakt. Abprallmodus experimentell. Teamwertung nach Zielhälfte, Staffel abwechselnd. Ein Ball wird gleichzeitig verfolgt; mehrere Kinder wechseln sich ab. Foto wird als Bonusziel angezeigt, keine animierte Gesichtsbewegung. Öffentliches GitHub-Repository macht das enthaltene Foto öffentlich.
+Spielzeit 30 bis 600 Sekunden.
+
+01 Zielspiele: Zielschießen
+02 Zielspiele: Peter-Bonus
+03 Zielspiele: Zahlenjagd
+04 Zielspiele: Goldjagd
+05 Zielspiele: Blitztreffer
+06 Luftballons: Schwebende Ballons
+07 Luftballons: Ballonregen
+08 Luftballons: Ballonrennen
+09 Luftballons: Riesenballons
+10 Luftballons: Bonusballon
+11 Fußball: Torwand
+12 Fußball: Elfmeter
+13 Fußball: Ecken-Challenge
+14 Fußball: Torwartlücken
+15 Fußball: Fußball-Slalom
+16 Tiere und Figuren: Tierparade
+17 Tiere und Figuren: Monsterjagd
+18 Tiere und Figuren: Froschsprung
+19 Tiere und Figuren: Weltraum
+20 Tiere und Figuren: Schatzpiraten
+21 Reaktion: Ampelspiel
+22 Reaktion: Nur das richtige Ziel
+23 Reaktion: Schnelle Wechsel
+24 Reaktion: Wanderziel
+25 Reaktion: Reaktionsleiter
+26 Lernen: Zahlen 1–5
+27 Lernen: Rechenziele
+28 Lernen: Formenjagd
+29 Lernen: Buchstaben ABC
+30 Lernen: Merkkette
+31 Teamduelle: Blau gegen Rot
+32 Teamduelle: Team-Ballonrennen
+33 Teamduelle: Team-Torwand
+34 Teamduelle: Staffelduell
+35 Teamduelle: Team-Bonusjagd
+36 Gruppen-Challenges: Gemeinsam 500
+37 Gruppen-Challenges: Zielserie
+38 Gruppen-Challenges: Wellenangriff
+39 Gruppen-Challenges: Schatzsammlung
+40 Gruppen-Challenges: Finale mit Peter
